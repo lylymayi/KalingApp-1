@@ -1,116 +1,245 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
-  TouchableOpacity,
   StyleSheet,
-  Alert,
   SafeAreaView,
+  Alert,
+  TouchableOpacity,
+  Pressable,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useUser } from "../_context/UserContext";
-
-type AppPath =
-  | "/health"
-  | "/medicine"
-  | "/wellness"
-  | "/contacts"
-  | "/schedule"
-  | "/settings";
-
-interface NavTile {
-  title: string;
-  icon: React.ComponentProps<typeof Ionicons>["name"];
-  screen: AppPath;
-}
+import firestore from "@react-native-firebase/firestore";
+import * as Location from "expo-location";
+import * as SMS from "expo-sms";
+import { useUser } from "@clerk/clerk-expo";
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { profile } = useUser();
-  const name = profile?.name ?? "User";
+  const { user } = useUser();
+  const name = user?.firstName || "User";
+  const userId = user?.id;
 
-  const handleSOS = () => {
-    Alert.alert("🚨 SOS", "Your emergency contact has been notified!", [
-      { text: "OK" },
-    ]);
+  const [nextMedicine, setNextMedicine] = useState<string | null>(null);
+  const [nextAppointment, setNextAppointment] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!userId) return;
+    const unsubMed = firestore()
+      .collection("users")
+      .doc(userId)
+      .collection("medicine_reminders")
+      .orderBy("dateTime", "asc")
+      .limit(1)
+      .onSnapshot((snap) => {
+        if (!snap.empty) {
+          const rec = snap.docs[0].data();
+          setNextMedicine(
+            `${rec.medicineName} at ${new Date(
+              rec.dateTime.toDate()
+            ).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+          );
+        } else setNextMedicine(null);
+      });
+    return unsubMed;
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) return;
+    const unsubApp = firestore()
+      .collection("users")
+      .doc(userId)
+      .collection("appointments")
+      .orderBy("dateTime", "asc")
+      .limit(1)
+      .onSnapshot((snap) => {
+        if (!snap.empty) {
+          const rec = snap.docs[0].data();
+          setNextAppointment(
+            `${rec.title} at ${new Date(
+              rec.dateTime.toDate()
+            ).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+          );
+        } else setNextAppointment(null);
+      });
+    return unsubApp;
+  }, [userId]);
+
+  const handleSOS = async () => {
+    Alert.alert(
+      "🚨 SOS Pressed",
+      "This will send your location to your emergency contact (simulation)."
+    );
   };
-
-  const tiles: NavTile[] = [
-    { title: "My Health", icon: "heart", screen: "/health" },
-    { title: "My Medicine", icon: "medkit", screen: "/medicine" },
-    { title: "Wellness", icon: "leaf", screen: "/wellness" },
-    { title: "Contacts", icon: "people", screen: "/contacts" },
-    { title: "Schedule", icon: "calendar", screen: "/schedule" },
-    { title: "Settings", icon: "settings", screen: "/settings" },
-  ];
 
   return (
     <SafeAreaView style={styles.container}>
       <Text style={styles.greeting}>Hello, {name}!</Text>
 
-      <View style={styles.reminderSection}>
-        <Text style={styles.reminderTitle}>Reminders</Text>
-        <Text style={styles.noReminders}>No reminders yet.</Text>
+      {/* Reminder Section */}
+      <View style={styles.reminderCard}>
+        <Text style={styles.sectionTitle}>Today's Reminders</Text>
+        <Text style={styles.label}>💊 Medicine:</Text>
+        <Text style={styles.value}>{nextMedicine || "No reminders"}</Text>
+        <Text style={styles.label}>📅 Appointment:</Text>
+        <Text style={styles.value}>{nextAppointment || "No appointments"}</Text>
       </View>
 
-      <TouchableOpacity style={styles.sosButton} onPress={handleSOS}>
-        <Text style={styles.sosText}>🚨 HELP SOS</Text>
-      </TouchableOpacity>
+      {/* SOS Button */}
+      <View style={styles.sosContainer}>
+        <Pressable
+          onLongPress={handleSOS}
+          delayLongPress={2000}
+          style={styles.sosButton}
+        >
+          <Text style={styles.sosText}>HELP{"\n"}SOS</Text>
+        </Pressable>
+        <Text style={styles.sosHint}>Press for 3 seconds</Text>
+      </View>
 
-      <View style={styles.tilesContainer}>
-        {tiles.map((tile) => (
-          <TouchableOpacity
-            key={tile.title}
-            style={styles.tile}
-            onPress={() => router.push(tile.screen)}
-          >
-            <Ionicons name={tile.icon} size={28} color="#1976D2" />
-            <Text style={styles.tileText}>{tile.title}</Text>
-          </TouchableOpacity>
-        ))}
+      {/* Navigation Tiles */}
+      <View style={styles.tilesGrid}>
+        <NavTile
+          color="#1E88E5"
+          icon="heart"
+          title="My Health"
+          onPress={() => router.push("/health")}
+        />
+        <NavTile
+          color="#8E24AA"
+          icon="medkit"
+          title="My Medicine"
+          onPress={() => router.push("/medicine")}
+        />
+        <NavTile
+          color="#43A047"
+          icon="leaf"
+          title="Wellness"
+          onPress={() => router.push("/wellness")}
+        />
+        <NavTile
+          color="#FB8C00"
+          icon="people"
+          title="Contacts"
+          onPress={() => router.push("/contacts")}
+        />
       </View>
     </SafeAreaView>
   );
 }
 
+function NavTile({
+  icon,
+  title,
+  onPress,
+  color,
+}: {
+  icon: any;
+  title: string;
+  onPress: () => void;
+  color: string;
+}) {
+  return (
+    <TouchableOpacity
+      style={[styles.tile, { backgroundColor: color }]}
+      onPress={onPress}
+      activeOpacity={0.8}
+    >
+      <Ionicons name={icon} size={32} color="#fff" />
+      <Text style={styles.tileText}>{title}</Text>
+    </TouchableOpacity>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#fff", padding: 20 },
+  container: {
+    flex: 1,
+    backgroundColor: "#FAFAFA",
+    padding: 20,
+  },
   greeting: {
-    fontSize: 26,
+    fontSize: 28,
     fontWeight: "bold",
+    color: "#0D47A1",
     textAlign: "center",
     marginBottom: 20,
-    color: "#1976D2",
   },
-  reminderSection: {
+  reminderCard: {
     backgroundColor: "#E3F2FD",
+    borderRadius: 16,
     padding: 16,
-    borderRadius: 10,
     marginBottom: 20,
   },
-  reminderTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 8 },
-  noReminders: { color: "#555", fontStyle: "italic" },
-  sosButton: {
-    backgroundColor: "#D32F2F",
-    paddingVertical: 18,
-    borderRadius: 12,
-    alignItems: "center",
-    marginVertical: 10,
+  sectionTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: "#1565C0",
+    marginBottom: 8,
   },
-  sosText: { color: "#fff", fontWeight: "bold", fontSize: 20 },
-  tilesContainer: {
+  label: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#333",
+  },
+  value: {
+    fontSize: 16,
+    color: "#1976D2",
+    marginBottom: 6,
+  },
+  sosContainer: {
+    alignItems: "center",
+    marginVertical: 25,
+  },
+  sosButton: {
+    width: 180,
+    height: 180,
+    backgroundColor: "#D32F2F",
+    borderRadius: 90,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 6,
+    borderColor: "#FFCDD2",
+    shadowColor: "#000",
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  sosText: {
+    color: "#fff",
+    fontWeight: "bold",
+    fontSize: 30,
+    textAlign: "center",
+    lineHeight: 38,
+  },
+  sosHint: {
+    fontSize: 14,
+    color: "#777",
+    marginTop: 10,
+  },
+  tilesGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "space-around",
     marginTop: 10,
   },
   tile: {
-    width: "45%",
-    backgroundColor: "#E3F2FD",
-    borderRadius: 12,
-    padding: 18,
+    width: "43%",
+    height: 110,
+    borderRadius: 20,
     alignItems: "center",
+    justifyContent: "center",
+    marginVertical: 8,
+    shadowColor: "#000",
+    shadowOpacity: 0.15,
+    shadowOffset: { width: 0, height: 3 },
+    shadowRadius: 5,
+    elevation: 3,
   },
-  tileText: { marginTop: 8, fontSize: 16, fontWeight: "600", color: "#1976D2" },
+  tileText: {
+    marginTop: 8,
+    color: "#fff",
+    fontWeight: "700",
+    fontSize: 16,
+  },
 });

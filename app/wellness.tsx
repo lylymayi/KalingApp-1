@@ -12,7 +12,6 @@ export default function WellnessScreen() {
         Watch simple exercises, breathing techniques, and relaxing videos for
         your health and peace of mind.
       </Text>
-
       <View style={styles.videoContainer}>
         <Text style={styles.videoTitle}>Gentle Morning Exercise</Text>
         <WebView
@@ -21,7 +20,6 @@ export default function WellnessScreen() {
           allowsFullscreenVideo
         />
       </View>
-
       <View style={styles.videoContainer}>
         <Text style={styles.videoTitle}>Stretching for Seniors</Text>
         <WebView
@@ -30,7 +28,6 @@ export default function WellnessScreen() {
           allowsFullscreenVideo
         />
       </View>
-
       <View style={styles.videoContainer}>
         <Text style={styles.videoTitle}>Relaxation & Breathing</Text>
         <WebView
@@ -39,7 +36,6 @@ export default function WellnessScreen() {
           allowsFullscreenVideo
         />
       </View>
-
       <View style={styles.videoContainer}>
         <Text style={styles.videoTitle}>Evening Calm Yoga</Text>
         <WebView

@@ -14,7 +14,6 @@ export default function GetStartedScreen() {
       <Text style={styles.title}>
         Simplifying healthcare & connection for a better life
       </Text>
-
       <TouchableOpacity
         style={styles.button}
         onPress={() => router.push("/login")}
@@ -33,13 +32,21 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 20,
   },
-  logo: { width: 150, height: 150, marginBottom: 30 },
-  title: { fontSize: 18, textAlign: "center", color: "#333", marginBottom: 40 },
+  logo: { width: 140, height: 140, marginBottom: 32 },
+  title: {
+    fontSize: 20,
+    fontWeight: "500",
+    textAlign: "center",
+    color: "#222",
+    marginBottom: 50,
+  },
   button: {
     backgroundColor: "#007AFF",
-    paddingVertical: 15,
-    paddingHorizontal: 40,
-    borderRadius: 10,
+    paddingVertical: 18,
+    paddingHorizontal: 50,
+    borderRadius: 12,
+    marginTop: 20,
+    elevation: 2,
   },
-  buttonText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
+  buttonText: { color: "#fff", fontSize: 18, fontWeight: "bold" },
 });

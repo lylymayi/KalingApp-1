@@ -1,110 +1,132 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
   TouchableOpacity,
-  StyleSheet,
   Alert,
-  SafeAreaView,
+  StyleSheet,
+  ActivityIndicator,
 } from "react-native";
+import { useRouter } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
-import { useRouter } from "expo-router";
 
 export default function PermissionsScreen() {
   const router = useRouter();
-  const [locationGranted, setLocationGranted] = useState(false);
-  const [notificationsGranted, setNotificationsGranted] = useState(false);
+  const [checking, setChecking] = useState(true);
 
-  const askLocation = async () => {
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status === "granted") {
-      setLocationGranted(true);
-      Alert.alert("Location Access Granted");
-    } else {
-      Alert.alert("Location permission denied");
+  useEffect(() => {
+    const verifyPermissions = async () => {
+      try {
+        const saved = await AsyncStorage.getItem("permissionsGranted");
+
+        if (saved === "true") {
+          const loc = await Location.getForegroundPermissionsAsync();
+          const notif = await Notifications.getPermissionsAsync();
+
+          if (loc.status === "granted" && notif.status === "granted") {
+            router.replace("/(tabs)/home");
+            return;
+          }
+        }
+      } catch (error) {
+        console.error("Permission check failed:", error);
+      } finally {
+        setChecking(false);
+      }
+    };
+
+    verifyPermissions();
+  }, []);
+
+  const requestPermissions = async () => {
+    try {
+      const { status: locationStatus } =
+        await Location.requestForegroundPermissionsAsync();
+      if (locationStatus !== "granted") {
+        Alert.alert("Permission required", "Location access is needed.");
+        return;
+      }
+
+      const { status: notifStatus } =
+        await Notifications.requestPermissionsAsync();
+      if (notifStatus !== "granted") {
+        Alert.alert("Permission required", "Notifications access is needed.");
+        return;
+      }
+
+      await AsyncStorage.setItem("permissionsGranted", "true");
+      Alert.alert("All permissions granted!");
+      router.replace("/(tabs)/home");
+    } catch (error: any) {
+      Alert.alert("Error", error.message || "Permission request failed.");
     }
   };
 
-  const askNotifications = async () => {
-    const { status } = await Notifications.requestPermissionsAsync();
-    if (status === "granted") {
-      setNotificationsGranted(true);
-      Alert.alert("Notifications Enabled");
-    } else {
-      Alert.alert("Notification permission denied");
-    }
-  };
-
-  const handleContinue = () => {
-    router.replace("/(tabs)/home");
-  };
+  if (checking) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#2563EB" />
+        <Text style={styles.loadingText}>Checking permissions...</Text>
+      </View>
+    );
+  }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <Text style={styles.title}>Permission Needed</Text>
-      <Text style={styles.info}>
-        To ensure your safety and timely reminders, we need a few permissions.
+    <View style={styles.container}>
+      <Text style={styles.title}>Permissions Required</Text>
+      <Text style={styles.subtitle}>
+        Please grant access to your location and notifications so the app can
+        work properly during emergencies.
       </Text>
-      <TouchableOpacity style={styles.permissionBtn} onPress={askLocation}>
-        <Text style={styles.permissionText}>
-          {locationGranted
-            ? "✅ Location Access Granted"
-            : "Grant Location Access"}
-        </Text>
+
+      <TouchableOpacity style={styles.button} onPress={requestPermissions}>
+        <Text style={styles.buttonText}>Grant Permissions</Text>
       </TouchableOpacity>
-      <TouchableOpacity style={styles.permissionBtn} onPress={askNotifications}>
-        <Text style={styles.permissionText}>
-          {notificationsGranted
-            ? "✅ Notifications Enabled"
-            : "Enable Notifications"}
-        </Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={[
-          styles.continueBtn,
-          {
-            backgroundColor:
-              locationGranted && notificationsGranted ? "#1976D2" : "#bbb",
-          },
-        ]}
-        onPress={handleContinue}
-        disabled={!(locationGranted && notificationsGranted)}
-      >
-        <Text style={styles.continueText}>Continue</Text>
-      </TouchableOpacity>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: "#F8FAFC",
+    padding: 24,
     justifyContent: "center",
-    padding: 20,
-    backgroundColor: "#fff",
   },
   title: {
     fontSize: 22,
-    fontWeight: "bold",
+    fontWeight: "700",
+    color: "#1E293B",
+    marginBottom: 10,
     textAlign: "center",
-    marginBottom: 12,
   },
-  info: { fontSize: 16, color: "#666", textAlign: "center", marginBottom: 24 },
-  permissionBtn: {
-    backgroundColor: "#E3F2FD",
-    padding: 16,
-    borderRadius: 8,
+  subtitle: {
+    fontSize: 15,
+    color: "#475569",
+    marginBottom: 25,
+    textAlign: "center",
+  },
+  button: {
+    backgroundColor: "#2563EB",
+    paddingVertical: 14,
+    borderRadius: 12,
+  },
+  buttonText: {
+    color: "#fff",
+    textAlign: "center",
+    fontWeight: "600",
+    fontSize: 16,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: "center",
     alignItems: "center",
-    marginBottom: 14,
   },
-  permissionText: { color: "#1976D2", fontWeight: "bold", fontSize: 16 },
-  continueBtn: {
-    padding: 16,
-    borderRadius: 8,
-    width: "100%",
-    alignItems: "center",
-    marginTop: 20,
+  loadingText: {
+    marginTop: 10,
+    fontSize: 16,
+    color: "#64748B",
   },
-  continueText: { color: "#fff", fontWeight: "bold", fontSize: 16 },
 });

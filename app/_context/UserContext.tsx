@@ -1,118 +1,106 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { initializeApp } from "firebase/app";
-import { getAuth, onAuthStateChanged, User } from "firebase/auth";
-import { getFirestore, doc, onSnapshot, getDoc } from "firebase/firestore";
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  ReactNode,
+} from "react";
+import { useUser as useClerkUser } from "@clerk/clerk-expo";
+import { useAuth } from "@clerk/clerk-expo";
+import firestore from "@react-native-firebase/firestore";
 
-/* --------------------  FIREBASE CONFIG  -------------------- */
-const firebaseConfig = {
-  apiKey: "AIzaSyAiIJ0h6jjgBTbCR0aMjHlzULPecqTaEKw",
-  authDomain: "kalingapp-18017.firebaseapp.com",
-  projectId: "kalingapp-18017",
-  storageBucket: "kalingapp-18017.appspot.com",
-  messagingSenderId: "298762141975",
-  appId: "1:298762141975:web:4b368165e4be2d8c1ef752",
-};
-
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
-export const auth = getAuth(app);
-export const db = getFirestore(app);
-
-/* --------------------  CONTEXT TYPES  -------------------- */
-type EmergencyContact = {
-  name: string;
-  number: string;
-};
-
+type EmergencyContact = { name: string; number: string };
 type UserProfile = {
   name: string;
   email: string;
   reminders?: string[];
   emergencyContact?: EmergencyContact;
+  completedOnboarding?: boolean; // <-- Added this property
 };
 
 type UserContextType = {
-  user: User | null;
   profile: UserProfile | null;
   loading: boolean;
   saveProfile: (data: Partial<UserProfile>) => Promise<void>;
   logout: () => Promise<void>;
 };
 
-/* --------------------  CREATE CONTEXT  -------------------- */
+type UserProviderProps = { children: ReactNode };
+
 const UserContext = createContext<UserContextType | undefined>(undefined);
 
-/* --------------------  PROVIDER  -------------------- */
-export const UserProvider = ({ children }: { children: React.ReactNode }) => {
-  const [user, setUser] = useState<User | null>(null);
+export const UserProvider = ({ children }: UserProviderProps) => {
+  const { user, isLoaded } = useClerkUser();
+  const { signOut } = useAuth();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
-  /* 🧠 Listen to auth state changes */
   useEffect(() => {
-    const unsubscribeAuth = onAuthStateChanged(auth, async (currentUser) => {
-      setUser(currentUser);
-      if (currentUser) {
-        // Check local cache first
-        const cached = await AsyncStorage.getItem("userProfile");
-        if (cached) setProfile(JSON.parse(cached));
-
-        // Subscribe to Firestore for live updates
-        const userRef = doc(db, "users", currentUser.uid);
-        const unsubscribeDoc = onSnapshot(userRef, async (snapshot) => {
-          if (snapshot.exists()) {
-            const data = snapshot.data() as UserProfile;
-            setProfile(data);
-            await AsyncStorage.setItem("userProfile", JSON.stringify(data));
-          }
-        });
-
-        return () => unsubscribeDoc();
-      } else {
-        setProfile(null);
-        await AsyncStorage.removeItem("userProfile");
-      }
+    if (!user || !user.primaryEmailAddress) {
+      setProfile(null);
       setLoading(false);
+      return;
+    }
+    setLoading(true);
+    const uid = user.id;
+    const userRef = firestore().collection("users").doc(uid);
+
+    userRef.get().then((doc) => {
+      if (!doc.exists) {
+        // create a new doc
+        userRef.set({
+          name: "",
+          email: user.primaryEmailAddress?.emailAddress || "",
+          completedOnboarding: false,
+        });
+      }
     });
 
-    return () => unsubscribeAuth();
-  }, []);
+    const unsubscribe = userRef.onSnapshot((doc) => {
+      if (doc.exists()) setProfile(doc.data() as UserProfile);
+      else
+        setProfile({
+          name: "",
+          email: user.primaryEmailAddress?.emailAddress || "",
+          completedOnboarding: false,
+        });
+      setLoading(false);
+    });
+    return () => unsubscribe();
+  }, [user]);
 
-  /* 💾 Save profile changes to Firestore */
   const saveProfile = async (data: Partial<UserProfile>) => {
     if (!user) return;
-    const userRef = doc(db, "users", user.uid);
-    await getDoc(userRef); // ensures existence before updating
-    await AsyncStorage.setItem(
-      "userProfile",
-      JSON.stringify({ ...profile, ...data })
-    );
+    const uid = user.id;
+    await firestore()
+      .collection("users")
+      .doc(uid)
+      .set(
+        {
+          ...profile,
+          ...data,
+          email: user.primaryEmailAddress?.emailAddress || "",
+        },
+        { merge: true }
+      );
   };
 
-  /* 🚪 Logout user */
   const logout = async () => {
-    await AsyncStorage.removeItem("userProfile");
-    await auth.signOut();
-    setUser(null);
+    await signOut();
     setProfile(null);
   };
 
   return (
-    <UserContext.Provider
-      value={{ user, profile, loading, saveProfile, logout }}
-    >
+    <UserContext.Provider value={{ profile, loading, saveProfile, logout }}>
       {children}
     </UserContext.Provider>
   );
 };
 
-/* --------------------  CUSTOM HOOK  -------------------- */
 export const useUser = () => {
   const context = useContext(UserContext);
-  if (context === undefined) {
+  if (context === undefined)
     throw new Error("useUser must be used within a UserProvider");
-  }
   return context;
 };
 

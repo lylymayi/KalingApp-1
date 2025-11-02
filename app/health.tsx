@@ -9,89 +9,61 @@ import {
   Alert,
   SafeAreaView,
 } from "react-native";
-import firestore, {
-  FirebaseFirestoreTypes, // <-- FIX: Import Timestamp type
-} from "@react-native-firebase/firestore";
-import auth from "@react-native-firebase/auth";
-
-// <-- FIX: Define the shape of your health data
-interface HealthRecord {
-  id: string;
-  bloodPressure: string;
-  bloodSugar: string;
-  timestamp: FirebaseFirestoreTypes.Timestamp;
-}
+import firestore from "@react-native-firebase/firestore";
+import { useUser } from "@clerk/clerk-expo";
 
 export default function HealthScreen() {
+  const { user } = useUser();
+  const userId = user?.id;
+
   const [bloodPressure, setBloodPressure] = useState("");
   const [bloodSugar, setBloodSugar] = useState("");
-  // <-- FIX: Tell useState this is an array of HealthRecord objects
-  const [records, setRecords] = useState<HealthRecord[]>([]);
+  const [records, setRecords] = useState<any[]>([]);
 
-  const user = auth().currentUser;
-
-  // ✅ Fetch health records in real-time
   useEffect(() => {
-    if (!user) return; // This correctly guards the user for the useEffect
-
+    if (!userId) return;
     const unsubscribe = firestore()
       .collection("users")
-      .doc(user.uid)
+      .doc(userId)
       .collection("health_records")
       .orderBy("timestamp", "desc")
       .onSnapshot((snapshot) => {
-        const data = snapshot.docs.map(
-          (doc) =>
-            ({
-              id: doc.id,
-              ...doc.data(),
-            } as HealthRecord) // <-- FIX: Assert the data shape
-        );
+        const data = snapshot.docs.map((doc) => ({
+          id: doc.id,
+          ...doc.data(),
+        }));
         setRecords(data);
       });
-
     return unsubscribe;
-  }, [user]); // <-- FIX: Add user as a dependency
+  }, [userId]);
 
-  // ✅ Save health data to Firestore
   const saveRecord = async () => {
-    // <-- FIX: Add a check for the user here
-    if (!user) {
+    if (!userId) {
       Alert.alert("Error", "You must be logged in to save records.");
       return;
     }
-
     if (!bloodPressure && !bloodSugar) {
       Alert.alert("Missing Info", "Please enter at least one measurement.");
       return;
     }
-
-    try {
-      await firestore()
-        .collection("users")
-        .doc(user.uid) // <-- This is now safe
-        .collection("health_records")
-        .add({
-          bloodPressure,
-          bloodSugar,
-          timestamp: new Date(), // Firestore converts this to a Timestamp
-        });
-
-      setBloodPressure("");
-      setBloodSugar("");
-      Alert.alert("Success", "Record saved!");
-    } catch (error) {
-      console.error(error);
-      Alert.alert("Error", "Failed to save record.");
-    }
+    await firestore()
+      .collection("users")
+      .doc(userId)
+      .collection("health_records")
+      .add({
+        bloodPressure,
+        bloodSugar,
+        timestamp: new Date(),
+      });
+    setBloodPressure("");
+    setBloodSugar("");
+    Alert.alert("Success", "Record saved!");
   };
 
   return (
     <SafeAreaView style={styles.container}>
       <Text style={styles.title}>My Health Tracker</Text>
-
       <View style={styles.inputContainer}>
-        {/* ... (No changes needed in the JSX) ... */}
         <Text style={styles.label}>Blood Pressure (e.g. 120/80):</Text>
         <TextInput
           style={styles.input}
@@ -100,7 +72,6 @@ export default function HealthScreen() {
           placeholder="Enter BP"
           keyboardType="numeric"
         />
-
         <Text style={styles.label}>Blood Sugar (mg/dL):</Text>
         <TextInput
           style={styles.input}
@@ -109,12 +80,10 @@ export default function HealthScreen() {
           placeholder="Enter Sugar Level"
           keyboardType="numeric"
         />
-
         <TouchableOpacity style={styles.saveBtn} onPress={saveRecord}>
           <Text style={styles.saveText}>Save Record</Text>
         </TouchableOpacity>
       </View>
-
       <Text style={styles.historyTitle}>Recent Records</Text>
       <FlatList
         data={records}
@@ -126,7 +95,6 @@ export default function HealthScreen() {
               {item.bloodSugar || "N/A"}
             </Text>
             <Text style={styles.dateText}>
-              {/* <-- FIX: Check if timestamp exists before calling .toDate() */}
               {item.timestamp
                 ? new Date(item.timestamp.toDate()).toLocaleString()
                 : "No date"}
@@ -139,7 +107,6 @@ export default function HealthScreen() {
 }
 
 const styles = StyleSheet.create({
-  // ... (No changes needed in styles) ...
   container: { flex: 1, backgroundColor: "#fff", padding: 20 },
   title: {
     fontSize: 26,

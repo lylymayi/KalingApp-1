@@ -20,6 +20,10 @@ const SettingsScreen = () => {
     }
   };
 
+  const handleEditEmergency = () => {
+    router.push("/emergency");
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
@@ -32,7 +36,21 @@ const SettingsScreen = () => {
             : "None"}
         </Text>
 
-        <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
+        <TouchableOpacity
+          style={styles.button}
+          onPress={handleEditEmergency}
+          accessible={true}
+          accessibilityLabel="Edit emergency contact"
+        >
+          <Text style={styles.buttonText}>Edit Emergency Contact</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.logoutButton}
+          onPress={handleLogout}
+          accessible={true}
+          accessibilityLabel="Log out"
+        >
           <Text style={styles.logoutButtonText}>Log Out</Text>
         </TouchableOpacity>
       </View>
@@ -45,6 +63,15 @@ const styles = StyleSheet.create({
   content: { padding: 20 },
   title: { fontSize: 24, fontWeight: "bold", marginBottom: 20 },
   info: { fontSize: 16, marginBottom: 10 },
+  button: {
+    backgroundColor: "#1976D2",
+    padding: 14,
+    borderRadius: 8,
+    width: "100%",
+    alignItems: "center",
+    marginTop: 8,
+  },
+  buttonText: { color: "white", fontWeight: "bold", fontSize: 16 },
   logoutButton: {
     backgroundColor: "#D32F2F",
     padding: 16,

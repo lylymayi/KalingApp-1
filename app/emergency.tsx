@@ -4,18 +4,18 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  StyleSheet,
   Alert,
-  SafeAreaView,
+  StyleSheet,
 } from "react-native";
-import * as Contacts from "expo-contacts";
+import { useUser } from "@clerk/clerk-expo";
 import firestore from "@react-native-firebase/firestore";
-import auth from "@react-native-firebase/auth";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
 
 export default function EmergencyContactScreen() {
   const [contactName, setContactName] = useState("");
   const [contactNumber, setContactNumber] = useState("");
+  const { user } = useUser();
   const router = useRouter();
 
   const handleSave = async () => {
@@ -25,123 +25,95 @@ export default function EmergencyContactScreen() {
     }
 
     try {
-      const user = auth().currentUser;
       if (!user) {
         Alert.alert("No authenticated user found.");
         return;
       }
 
+      const userId = user.id;
+
       await firestore()
         .collection("users")
-        .doc(user.uid)
-        .update({
-          emergencyContact: {
-            name: contactName.trim(),
-            phone: contactNumber.trim(),
+        .doc(userId)
+        .set(
+          {
+            emergencyContact: {
+              name: contactName.trim(),
+              number: contactNumber.trim(),
+            },
+            updatedAt: new Date().toISOString(),
           },
-        });
+          { merge: true }
+        );
+
+      // ✅ Clear saved permission flag before going to PermissionsScreen
+      await AsyncStorage.removeItem("permissionsGranted");
 
       Alert.alert("Success", "Emergency contact saved!");
       router.replace("/permissions");
     } catch (error: any) {
-      Alert.alert("Error", error.message);
-    }
-  };
-
-  const handleImportContact = async () => {
-    const { status } = await Contacts.requestPermissionsAsync();
-    if (status !== "granted") {
-      Alert.alert("Permission required", "Please allow contact access.");
-      return;
-    }
-
-    const { data } = await Contacts.getContactsAsync({
-      fields: [Contacts.Fields.PhoneNumbers],
-    });
-
-    if (data.length > 0) {
-      const contact = data[0]; // Later, show picker UI
-      setContactName(contact.name || "");
-      setContactNumber(contact.phoneNumbers?.[0]?.number || "");
-      Alert.alert("Contact imported", `${contact.name}`);
-    } else {
-      Alert.alert("No contacts found");
+      Alert.alert("Error", error.message || "Failed to save contact.");
     }
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <Text style={styles.title}>Set up Emergency Contact</Text>
-      <Text style={styles.subtitle}>
-        This contact will be notified if you tap the Help button.
-      </Text>
+    <View style={styles.container}>
+      <Text style={styles.title}>Add Emergency Contact</Text>
 
       <TextInput
         style={styles.input}
-        placeholder="Full Name"
+        placeholder="Contact Name"
         value={contactName}
         onChangeText={setContactName}
       />
+
       <TextInput
         style={styles.input}
-        placeholder="Phone Number"
+        placeholder="Contact Number"
         keyboardType="phone-pad"
         value={contactNumber}
         onChangeText={setContactNumber}
       />
 
-      <TouchableOpacity style={styles.importBtn} onPress={handleImportContact}>
-        <Text style={styles.importText}>Add from Contacts</Text>
+      <TouchableOpacity style={styles.button} onPress={handleSave}>
+        <Text style={styles.buttonText}>Save & Continue</Text>
       </TouchableOpacity>
-
-      <TouchableOpacity style={styles.saveBtn} onPress={handleSave}>
-        <Text style={styles.saveText}>Add Contact</Text>
-      </TouchableOpacity>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: "#F8FAFC",
+    padding: 20,
     justifyContent: "center",
-    backgroundColor: "#fff",
-    padding: 24,
   },
   title: {
     fontSize: 22,
-    fontWeight: "bold",
-    textAlign: "center",
-    marginBottom: 8,
-  },
-  subtitle: {
-    fontSize: 16,
-    textAlign: "center",
-    color: "#666",
+    fontWeight: "700",
+    color: "#1E293B",
     marginBottom: 20,
+    textAlign: "center",
   },
   input: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    padding: 12,
-    marginVertical: 8,
-    fontSize: 16,
-  },
-  importBtn: {
-    backgroundColor: "#E3F2FD",
+    backgroundColor: "#fff",
+    borderRadius: 12,
     padding: 14,
-    borderRadius: 8,
-    alignItems: "center",
-    marginVertical: 10,
+    marginVertical: 8,
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
   },
-  importText: { color: "#1976D2", fontWeight: "bold", fontSize: 16 },
-  saveBtn: {
-    backgroundColor: "#1976D2",
-    padding: 16,
-    borderRadius: 8,
-    alignItems: "center",
+  button: {
+    backgroundColor: "#2563EB",
+    paddingVertical: 14,
+    borderRadius: 12,
     marginTop: 20,
   },
-  saveText: { color: "#fff", fontWeight: "bold", fontSize: 16 },
+  buttonText: {
+    color: "#fff",
+    textAlign: "center",
+    fontWeight: "600",
+    fontSize: 16,
+  },
 });
